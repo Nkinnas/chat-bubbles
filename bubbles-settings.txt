@@ -1,0 +1,23 @@
+# Chat bubbles settings
+#
+# Change a value, save the file, and it takes effect with your next message.
+# Lines that start with # are notes and are ignored.
+#
+# Colours: purple, violet, lavender, blue, navy, teal, green, lime, yellow,
+# gold, orange, red, pink, magenta, brown, black
+# or any colour code such as #5E35B1.
+# Write "default" for the original colour (gray for Claude, blue for you).
+# A colour is shaded a little when needed so the text on it stays readable.
+
+claude bubble = purple
+my bubble = red
+
+# Bubble shape: block, pill or tail
+style = pill
+
+# Show the tool steps and status lines: on or off
+detail = off
+
+# The /bubbles commands still work. Whichever you changed last wins:
+# saving this file applies what it says, and a /bubbles command after that
+# holds until you save this file again.
