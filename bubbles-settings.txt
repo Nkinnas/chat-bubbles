@@ -10,7 +10,7 @@
 # A colour is shaded a little when needed so the text on it stays readable.
 
 claude bubble = purple
-my bubble = red
+my bubble = teal
 
 # Bubble shape: block, pill or tail
 style = pill

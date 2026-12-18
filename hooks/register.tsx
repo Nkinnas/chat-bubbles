@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { Elements, EngineInterface, Register, StateDollar } from 'claude-code'
+import type { Elements, EngineInterface, Register, StateDollar, Timer } from 'claude-code'
 
 import { capRows } from './cap'
 import type { CapProps } from './cap'
@@ -134,8 +134,9 @@ function basePaletteOf(theme: unknown): Palette {
 
 // ---- the settings file (settings.ts) ----------------------------------------
 // bubbles-settings.txt in this plugin's folder: bubble colours, and the same
-// switches /bubbles has. Read at session start and before each prompt, kept
-// in memory so a draw reads it without a `$` call.
+// switches /bubbles has. Read at session start, before each prompt, and
+// whenever the file is saved (watchSettings), kept in memory so a draw reads
+// it without a `$` call.
 let settingsNow: FileSettings = {}
 // The file's text as last read; undefined before the first read.
 let settingsText: string | undefined
@@ -145,6 +146,12 @@ let settingsText: string | undefined
 const SETTINGS_SEEN_KEY = 'settingsSeen'
 // One tinted palette per base palette, until the file changes.
 const tinted = new Map<Palette, Palette>()
+// How often the file's save time is looked at, so a saved change shows
+// without a message. Only the time is read; the text only when it moved.
+export const SETTINGS_CHECK_MS = 1000
+let settingsWatch: Timer | undefined
+// The file's modification time at the last look; 0 when it was missing.
+let settingsMtime: number | undefined
 
 // The base palette with the file's colours. Only the bubble colour is
 // chosen; its pressed, faded and typing-dot shades are worked out from it.
@@ -219,6 +226,33 @@ async function refreshSettings($: EngineInterface, isQuiet = false) {
     // The colours still apply; the switches stay as /bubbles left them.
   }
   if (!isQuiet) await redraw($)
+}
+
+// Looks at the settings file's save time every SETTINGS_CHECK_MS and reads
+// it again when the time moved, so a save redraws the bubbles at once. One
+// look at a time: a slow one is not stacked under the next tick.
+function watchSettings($: EngineInterface) {
+  settingsWatch?.cancel()
+  let isLooking = false
+  settingsWatch = $.clock.every(SETTINGS_CHECK_MS, () => {
+    if (isLooking) return
+    isLooking = true
+    void (async () => {
+      let mtime = 0
+      try {
+        mtime = (await $.fs.stat(`${$.plugin.root}/${SETTINGS_FILE}`)).mtimeMs
+      } catch {
+        mtime = 0 // missing or unreadable: refreshSettings reads it as no settings
+      }
+      if (mtime === settingsMtime) return
+      settingsMtime = mtime
+      await refreshSettings($)
+    })()
+      .catch(() => undefined)
+      .finally(() => {
+        isLooking = false
+      })
+  })
 }
 
 // Small gray text: the header, time lines, Delivered.
@@ -1884,6 +1918,11 @@ export const register: Register = on => {
     await startRead($).catch(() => undefined)
     forgetAllFaults() // a new session tries every Client again
     await refreshSettings($).catch(() => undefined)
+    try {
+      watchSettings($)
+    } catch {
+      // No timer: the file is still read before each prompt.
+    }
     await refreshTheme($)
     await checkPixels($).catch(() => undefined)
     // Claude's tapback, in the prompt's tool list from the first turn.
