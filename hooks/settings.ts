@@ -17,6 +17,10 @@ export type FileSettings = {
   // plugin's own colour.
   claude?: string
   you?: string
+  // The border round a `border` or `step border` bubble, as hex; absent = a
+  // darker shade of the bubble's own colour.
+  claudeBorder?: string
+  youBorder?: string
   // The same switches /bubbles has; absent = leave as /bubbles set them.
   style?: string
   tail?: boolean
@@ -134,6 +138,12 @@ export function parseSettings(text: string): FileSettings {
     } else if (name === 'my bubble' || name === 'me' || name === 'your bubble' || name === 'you') {
       const c = colorOf(value)
       if (c !== undefined) out.you = c
+    } else if (name === 'claude border' || name === 'claude border colour' || name === 'claude border color') {
+      const c = value.trim().toLowerCase() === 'white' ? '#FFFFFF' : colorOf(value)
+      if (c !== undefined) out.claudeBorder = c
+    } else if (name === 'my border' || name === 'my border colour' || name === 'my border color') {
+      const c = value.trim().toLowerCase() === 'white' ? '#FFFFFF' : colorOf(value)
+      if (c !== undefined) out.youBorder = c
     } else if (name === 'style' || name === 'shape') {
       const v = value.toLowerCase()
       if (v !== '' && v !== 'default') out.style = v
@@ -184,6 +194,48 @@ export function parseSettings(text: string): FileSettings {
   }
 
   return { ...base, ...(picked === undefined ? {} : looks[picked]) }
+}
+
+// The saved looks' names as the file writes them, in order.
+export function lookNames(text: string): string[] {
+  const names: string[] = []
+  for (const raw of text.split(/\r?\n/)) {
+    const head = /^\[(.*)\]$/.exec(raw.trim())?.[1]?.trim()
+    if (head !== undefined && lookName([head]) !== undefined && !names.includes(head)) names.push(head)
+  }
+
+  return names
+}
+
+const LOOK_LINE = /^\s*(look|use[\s_-]+look|saved[\s_-]+look)\s*[=:]/i
+
+// The look the file picks, as the file writes its name; undefined for none
+// or one the file does not hold.
+export function pickedLook(text: string): string | undefined {
+  let picked: string | undefined
+  for (const raw of text.split(/\r?\n/)) {
+    if (LOOK_LINE.test(raw)) picked = lookName([raw.slice(raw.search(/[=:]/) + 1)])
+  }
+
+  return picked === undefined ? undefined : lookNames(text).find(name => lookName([name]) === picked)
+}
+
+// The file's text with `look = name` as its one look line: the first such
+// line is rewritten and any later one dropped; with none, it is put first.
+export function withLook(text: string, name: string): string {
+  const nl = text.includes('\r\n') ? '\r\n' : '\n'
+  const line = `look = ${name}`
+  let isSet = false
+  const lines: string[] = []
+  for (const raw of text.split(/\r?\n/)) {
+    if (!LOOK_LINE.test(raw)) lines.push(raw)
+    else if (!isSet) {
+      lines.push(line)
+      isSet = true
+    }
+  }
+
+  return isSet ? lines.join(nl) : [line, '', ...lines].join(nl)
 }
 
 // ---- colour sums -----------------------------------------------------------

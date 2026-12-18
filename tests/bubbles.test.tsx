@@ -2032,9 +2032,9 @@ test('round: the typing pill, its dots the font\'s dot, the bright one moving', 
   await ui.unmount()
 })
 
-test('J1: the registered command names every style and the tail switch', async ($, on) => {
+test('J1: the one registered command is the theme list; /bubbles is not registered', async ($, on) => {
   engineDraws(on)
-  const registered: { description?: string; argumentHint?: string }[] = []
+  const registered: { name?: string; description?: string; argumentHint?: string }[] = []
   on('command.register', (_, e) => {
     registered.push(e)
 
@@ -2044,10 +2044,8 @@ test('J1: the registered command names every style and the tail switch', async (
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
 
-  expect(registered[0]?.argumentHint).toBe('on|off | detail on|off | style block|pill|tail|round|step|border|step border|mac | tail on|off')
-  expect(registered[0]?.description).toBe(
-    'Chat bubbles: on, off, detail on|off, style block|pill|tail|round|step|border|step border|mac, tail on|off',
-  )
+  expect(registered.map(c => c.name)).toEqual(['bubblestheme'])
+  expect(registered[0]?.description).toBe('Chat bubbles: pick a colour theme from a list with the arrow keys')
 })
 
 test('/bubbles tail on|off is stored and reported', async ($, on) => {

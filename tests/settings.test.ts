@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { darkerOf } from '../hooks/settings'
-import { colorOf, forDarkText, forWhiteText, lookName, luminance, mix, parseSettings } from '../hooks/settings'
+import { colorOf, forDarkText, forWhiteText, lookName, lookNames, luminance, mix, parseSettings, pickedLook, withLook } from '../hooks/settings'
 import { bubbleEdges, choiceOf, shapeName } from '../hooks/shape'
 import { statusText } from '../hooks/register'
 import { IDLE_TICK_MS, IDLE_WIDTH, LOGO_KINDS, LOGO_STEP_MS, MASCOT_MOVES, idleRows, logoFrame, lowered } from '../hooks/typing'
@@ -155,4 +155,22 @@ test('"mac" picks the Bubble Caps round, and reads back as mac', () => {
   expect(shapeName('round')).toBe('mac')
   // "round" is still this copy's own curved style.
   expect(choiceOf('round')).toBe('rounded')
+})
+
+test('a border colour is read for each side; default keeps the darker shade', () => {
+  expect(parseSettings('claude border = #ffd376\nmy border = white\n')).toEqual({ claudeBorder: '#FFD376', youBorder: '#FFFFFF' })
+  expect(parseSettings('claude border = default\nmy border = \n')).toEqual({})
+})
+
+test('the looks are listed, and picking one rewrites the look line alone', () => {
+  const file = ['# note', 'look = Spooky', 'style = pill', '', '[spooky]', 'my bubble = red', '', '[new years]', 'my bubble = gold'].join('\r\n')
+  expect(lookNames(file)).toEqual(['spooky', 'new years'])
+  expect(pickedLook(file)).toBe('spooky')
+  const next = withLook(file, 'new years')
+  expect(next).toBe(file.replace('look = Spooky', 'look = new years'))
+  expect(pickedLook(next)).toBe('new years')
+  expect(parseSettings(next).you).toBe('#B8860B')
+  // With no look line, one is put first.
+  expect(withLook('[a]\nmy bubble = red\n', 'a')).toBe('look = a\n\n[a]\nmy bubble = red\n')
+  expect(pickedLook('look = gone\n[a]\n')).toBe(undefined)
 })

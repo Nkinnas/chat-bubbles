@@ -46,7 +46,7 @@ import {
 } from './picture'
 import { HEAD_AHEAD, HEAD_LEFT, HEAD_RIGHT, IDLE_WIDTH, LOGO_KINDS, MASCOT_MOVES, MASCOT_WIDTH } from './typing'
 import type { MascotMove } from './typing'
-import { SETTINGS_FILE, colorOf, forDarkText, forWhiteText, mix, parseSettings } from './settings'
+import { SETTINGS_FILE, colorOf, forDarkText, forWhiteText, lookName, lookNames, mix, parseSettings, pickedLook, withLook } from './settings'
 import { darkerOf } from './settings'
 import type { FileSettings } from './settings'
 import { CHOICES, PILL_LEFT, PILL_RIGHT, PILL_TAIL_LEFT, PILL_TAIL_RIGHT, bubbleEdges, choiceOf, isShape, shapeName } from './shape'
@@ -199,6 +199,40 @@ function withSettings(base: Palette): Palette {
 
 function paletteOf(theme: unknown): Palette {
   return withSettings(basePaletteOf(theme))
+}
+
+// The pane that lists the saved looks to pick one with the arrow keys.
+const LOOKS_PANE = 'bubbles-looks'
+
+// Opens the looks pane as a dialog: it takes the keys, the arrows walk its
+// rows, Enter picks and Esc closes. The words the command answers with.
+async function openLooks($: EngineInterface): Promise<string> {
+  let text = ''
+  try {
+    const got: unknown = await $.fs.read(`${$.plugin.root}/${SETTINGS_FILE}`)
+    text = typeof got === 'string' ? got : ''
+  } catch {
+    text = ''
+  }
+  const names = lookNames(text)
+  if (names.length === 0) return `No looks are saved in ${SETTINGS_FILE} yet.`
+  const now = pickedLook(text)
+  const list = `Looks: ${names.map(name => (name === now ? `${name} (in use)` : name)).join(', ')}. Set one on the look line of ${SETTINGS_FILE}.`
+  try {
+    const opened = await $.ui.open({ id: LOOKS_PANE, title: 'Bubble looks', focus: true, closeOnEscape: true, rows: names.length + 2 })
+
+    return opened.isPlaced ? 'Pick a look: arrow keys, then Enter. Esc closes.' : list
+  } catch {
+    return list
+  }
+}
+
+// Writes `name` to the settings file's look line and draws it.
+async function pickLook($: EngineInterface, name: string) {
+  const path = `${$.plugin.root}/${SETTINGS_FILE}`
+  const got: unknown = await $.fs.read(path).catch(() => '')
+  await $.fs.write(path, withLook(typeof got === 'string' ? got : '', name))
+  await refreshSettings($)
 }
 
 // Reads the settings file again; does nothing when its text has not changed.
@@ -958,7 +992,7 @@ function bubble(
     // each side (empty Boxes that stretch to the body's height). A half
     // step of padding, and the mascot's bubble at the top, make that row a
     // full one: the border in its outer half, the fill in its inner half.
-    const dark = darkerOf(o.fill)
+    const dark = (o.side === 'sent' ? settingsNow.youBorder : settingsNow.claudeBorder) ?? darkerOf(o.fill)
     const band = Math.max(0, o.width - 2)
     const edgeRow = (isTall: boolean, ends: readonly [string, string], thin: string, half: string) =>
       isTall ? (
@@ -1002,7 +1036,7 @@ function bubble(
     // fill (one cell, two colours). A one-cell column of the darker shade
     // runs down each side: empty Boxes that stretch to the body's height, so
     // no row count is needed; each takes one of the padding's columns.
-    const dark = darkerOf(o.fill)
+    const dark = (o.side === 'sent' ? settingsNow.youBorder : settingsNow.claudeBorder) ?? darkerOf(o.fill)
     const band = Math.max(0, o.width - 4)
 
     return (
@@ -2191,10 +2225,11 @@ async function redraw($: EngineInterface) {
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
+    // The one command a person can type. `/bubbles` is no longer registered:
+    // style, tail and detail are set in the settings file.
     await $.command.register({
-      name: 'bubbles',
-      description: 'Chat bubbles: on, off, detail on|off, style block|pill|tail|round|step|border|step border|mac, tail on|off',
-      argumentHint: 'on|off | detail on|off | style block|pill|tail|round|step|border|step border|mac | tail on|off',
+      name: 'bubblestheme',
+      description: 'Chat bubbles: pick a colour theme from a list with the arrow keys',
     })
     // Once per session; a failed read is dropped and retried on first use.
     await startRead($).catch(() => undefined)
@@ -2555,6 +2590,9 @@ export const register: Register = on => {
     return stored
   }).catch(($, e, next) => next(e))
 
+  // Not a command a person can type any more (it is not registered at
+  // session start): kept as the plugin's own switchboard, which the tests and
+  // another plugin's `$.command.run` still reach.
   on('command.run', { command: 'bubbles' }, async ($, e) => {
     // A plugin's `$.command.run` can leave `args` out; read that as bare.
     const words = String(e.args ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean)
@@ -2593,6 +2631,32 @@ export const register: Register = on => {
       return { text: `Tail ${second}.`, isTextDisplayOnly: true }
     }
 
+    if (word === 'look' || word === 'looks' || word === 'theme' || word === 'themes') {
+      // The colour themes saved in the settings file: bare, their names; with
+      // a name, that one is written to the file's `look` line and drawn.
+      const path = `${$.plugin.root}/${SETTINGS_FILE}`
+      const got: unknown = await $.fs.read(path).catch(() => '')
+      const text = typeof got === 'string' ? got : ''
+      const names = lookNames(text)
+      if (names.length === 0) {
+        return { text: `No looks are saved in ${SETTINGS_FILE} yet.`, isTextDisplayOnly: true }
+      }
+      const now = pickedLook(text)
+      const list = `Looks: ${names.map(name => (name === now ? `${name} (in use)` : name)).join(', ')}.`
+      if (words.length === 1) {
+        return { text: await openLooks($), isTextDisplayOnly: true }
+      }
+      const asked = lookName(words.slice(1))
+      const picked = names.find(name => lookName([name]) === asked)
+      if (picked === undefined) {
+        return { text: `No look is called "${words.slice(1).join(' ')}". ${list}`, isTextDisplayOnly: true }
+      }
+      await $.fs.write(path, withLook(text, picked))
+      await refreshSettings($)
+
+      return { text: `Look ${picked}.`, isTextDisplayOnly: true }
+    }
+
     const prefs = await prefsOf($)
 
     return {
@@ -2600,6 +2664,49 @@ export const register: Register = on => {
       isTextDisplayOnly: true,
     }
   }).catch(() => ({ text: 'Chat bubbles: that did not take. Try /bubbles again.', isTextDisplayOnly: true as const }))
+
+  on('command.run', { command: 'bubblestheme' }, async $ => ({ text: await openLooks($), isTextDisplayOnly: true })).catch(
+    () => ({ text: 'Chat bubbles: the list did not open. Set the look line in bubbles-settings.txt instead.', isTextDisplayOnly: true as const }),
+  )
+
+  // The looks pane: one row a look, with its two bubble colours beside the
+  // name. The look in use holds the focus when the pane opens.
+  on('ui.render', { component: 'Pane', requestId: LOOKS_PANE }, async ($, e) => {
+    const { Box, Button, Text } = $.ui.resolve(e)
+    const got: unknown = await $.fs.read(`${$.plugin.root}/${SETTINGS_FILE}`).catch(() => '')
+    const text = typeof got === 'string' ? got : ''
+    const names = lookNames(text)
+    const now = pickedLook(text)
+    const base = basePaletteOf(await themeOf($))
+
+    return (
+      <Box flexDirection="column">
+        {names.length === 0 && <Text dimColor>No looks are saved in {SETTINGS_FILE} yet.</Text>}
+        {names.map((name, i) => {
+          const look = parseSettings(withLook(text, name))
+
+          return (
+            <Button
+              key={`look-${lookName([name]) ?? i}`}
+              label={name}
+              plain
+              {...((now === undefined ? i === 0 : name === now) ? { autoFocus: true as const } : {})}
+              onPress={async () => {
+                await pickLook($, name)
+                await $.ui.close({ id: LOOKS_PANE })
+              }}
+            >
+              <Text backgroundColor={look.claude ?? base.received}>{'  '}</Text>
+              <Text backgroundColor={look.you ?? base.sent}>{'  '}</Text>
+              {` ${name}`}
+              {name === now && <Text dimColor> (in use)</Text>}
+            </Button>
+          )
+        })}
+        <Text dimColor>Arrow keys to move, Enter to pick, Esc to close.</Text>
+      </Box>
+    )
+  })
 
   on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
     const { text, origin, isExpanded } = e.props

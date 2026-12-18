@@ -62,3 +62,44 @@ test('a save is picked up within a second, with no message sent', async ($, on) 
   expect(file.reads).toBe(readsAtStart + 3)
   expect(file.redraws).toBe(redrawsBefore + 1)
 })
+
+test('/bubblestheme opens the list of looks, and Enter on one writes it to the file', async ($, on) => {
+  mock.clock(on, { now: 1_000_000 })
+  mock.store(on)
+  const file = settingsFile(on, { text: 'look = spooky\n\n[spooky]\nmy bubble = red\n\n[new years]\nmy bubble = teal\n', mtimeMs: 1 })
+  const opened: unknown[] = []
+  const closed: unknown[] = []
+  on('ui.open', (_, e) => {
+    opened.push(e)
+
+    return { value: { isPlaced: true } }
+  })
+  on('ui.close', (_, e) => {
+    closed.push(e)
+
+    return { value: undefined }
+  })
+  on('fs.write', (_, e) => {
+    file.text = String((e as { text?: unknown }).text)
+    file.mtimeMs++
+
+    return { value: undefined }
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+
+  const ran = await $.command.run({
+    command: 'bubblestheme',
+    args: '',
+    origin: { kind: 'composer' },
+    presentation: { isFullscreen: false, columns: 100 },
+  })
+  expect(String((ran as { text?: unknown }).text)).toContain('arrow keys')
+  expect(opened).toEqual([{ id: 'bubbles-looks', title: 'Bubble looks', focus: true, closeOnEscape: true, rows: 4 }])
+
+  const ui = await $.ui.mount({ plugin: 'chat-bubbles', surface: 'terminal', component: 'Pane', requestId: 'bubbles-looks', props: {} } as never)
+  const buttons = (await ui.findAll({ type: 'Button' })) as { key?: string; props?: { key?: string; autoFocus?: boolean } }[]
+  expect(buttons.length).toBe(2)
+  await ui.press({ key: 'look-new-years' })
+  expect(file.text.startsWith('look = new years\n')).toBe(true)
+  expect(closed.length).toBe(1)
+})

@@ -1,15 +1,15 @@
 # The colour theme in use: one of the [names] at the bottom
-look = pink teal
+look = christmas 2
 
 # block, pill, tail, round, step, border, step border or mac (mac needs the Bubble Caps font)
-style = Mac
+style = step border
 
 # mascot, logo, bounce or dots
 typing = mascot
 
 # on or off
 tail = on
-detail = on
+detail = off
 status line = on
 idle mascot = on
 my text bold = on
@@ -22,13 +22,15 @@ bubble width = 75
 max text width = 68
 
 # Empty space inside a bubble on each side of the text: 1 to 4
-side padding = 2
+side padding = 3
 
 # Empty rows inside a bubble above and below the text: 0 to 3, halves allowed (0.5, 1.5)
 top and bottom padding = .5
 
 # Colour themes. Colours: purple, blue, teal, green, yellow, orange, red,
 # pink, black, white, a code like #5E35B1, or default
+# Optional, for the border and step border styles: claude border and my border.
+# Left out or default, the border is a darker shade of the bubble.
 
 [pink teal]
 claude bubble = pink
@@ -42,14 +44,38 @@ my bubble = red
 my text = default
 mascot colour = red
 
-[Christmas]
+[christmas]
 claude bubble = #1B5E20
 my bubble = #C62828
 my text = white
 mascot colour = #FFD54F
 
-[Halloween]
+[christmas 2]
+claude bubble = #1B5E20
+my bubble = #C62828
+claude border = #FFD54F
+my border = white
+my text = white
+mascot colour = #FFD54F
+
+[spooky]
 claude bubble = #2D1B4E
 my bubble = #E65100
 my text = black
 mascot colour = #76FF03
+
+[spooky 2]
+claude bubble = #2D1B4E
+my bubble = #E65100
+claude border = #76FF03
+my border = #000000
+my text = black
+mascot colour = #76FF03
+
+[new years]
+claude bubble = #14054C
+my bubble = #FFD376
+claude border = #FFD376
+my border = #14054C
+my text = black
+mascot colour = #CFCFCF

@@ -1,13 +1,13 @@
 {
-  "name": "claude-imessage-mod",
+  "name": "chat-bubbles-themes",
   "owner": {
-    "name": "ussumant"
+    "name": "Nkinnas"
   },
   "plugins": [
     {
       "name": "chat-bubbles",
       "source": "./",
-      "description": "The terminal chat as an iMessage thread: blue and gray bubbles, a typing bubble, hold a bubble to tapback or reply in a thread, Claude tapbacks you back, and pictures as photos."
+      "description": "The terminal chat as text-message bubbles with colour themes: pick one from a list with /bubblestheme, or make your own in a settings file."
     }
   ]
 }
