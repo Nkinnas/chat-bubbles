@@ -146,5 +146,5 @@ test('the idle mascot stays awake, then sleeps with a z drifting up', () => {
   for (const f of asleep) expect(f.map(r => [...r].length)).toEqual([IDLE_WIDTH, IDLE_WIDTH, IDLE_WIDTH])
 })
 test('side padding is 1 to 4', () => { expect(parseSettings('side padding = 1').padding).toBe(1); expect(parseSettings('side padding = 9').padding).toBe(undefined) })
-test('bordered is a style, its border a darker shade of the fill', () => { expect(luminance(darkerOf('#00796B')) < luminance('#00796B')).toBe(true); expect(choiceOf('Border')).toBe('bordered'); expect(shapeName('bordered')).toBe('border') })
+test('bordered is a style, its border a darker shade of the fill', () => { expect(luminance(darkerOf('#00796B')) < luminance('#00796B')).toBe(true); expect(choiceOf('Border')).toBe('bordered'); expect(shapeName('bordered')).toBe('border'); expect(choiceOf('Step Border')).toBe('stepborder'); expect(shapeName('stepborder')).toBe('step border') })
 test('top and bottom padding is 0 to 3', () => { expect(parseSettings('top and bottom padding = 1').paddingY).toBe(1); expect(parseSettings('top and bottom padding = 0').paddingY).toBe(0); expect(parseSettings('top and bottom padding = 0.5').paddingY).toBe(0.5); expect(parseSettings('top and bottom padding = 1.5').paddingY).toBe(1.5); expect(parseSettings('top and bottom padding = 7').paddingY).toBe(undefined) })

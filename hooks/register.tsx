@@ -945,7 +945,7 @@ function bubble(
   // the bottom one is drawn half).
   const isMascot = o.who === 'typing' && settingsNow.typing === 'mascot'
   const span = Math.max(0, Math.floor(o.width) - 2)
-  const canGrow = o.shape !== 'step' && o.shape !== 'block'
+  const canGrow = o.shape !== 'step' && o.shape !== 'block' && o.shape !== 'stepborder'
   const tallTop = canGrow && (isMascot || HALF_PAD_Y)
   const tallBottom = canGrow && HALF_PAD_Y && !hasTail
   const topRow = tallTop ? `▟${'█'.repeat(span)}▙` : edges.top
@@ -955,25 +955,27 @@ function bubble(
     // A slightly darker border of one thickness all the way round: half a
     // row along the top and bottom (about as thick as a cell is wide), with
     // a quarter cell at each end as the corner, and a one-cell column down
-    // each side. The side columns are empty Boxes that stretch to the body's
-    // height, so no row count is needed; each takes one of the padding's
-    // columns.
+    // each side (empty Boxes that stretch to the body's height). A half
+    // step of padding, and the mascot's bubble at the top, make that row a
+    // full one: the border in its outer half, the fill in its inner half.
     const dark = darkerOf(o.fill)
     const band = Math.max(0, o.width - 2)
+    const edgeRow = (isTall: boolean, ends: readonly [string, string], thin: string, half: string) =>
+      isTall ? (
+        <Box width={o.width} alignSelf={align} flexDirection="row">
+          <Text color={dark} wrap="clip">{ends[0]}</Text>
+          <Text color={o.fill} backgroundColor={dark} wrap="clip">{half.repeat(band)}</Text>
+          <Text color={dark} wrap="clip">{ends[1]}</Text>
+        </Box>
+      ) : (
+        <Box width={o.width} alignSelf={align}>
+          <Text color={dark} wrap="clip">{thin}</Text>
+        </Box>
+      )
 
     return (
       <Box key={`shape-${o.who}`} flexDirection="column" width={o.width}>
-        {tallTop ? (
-          <Box width={o.width} alignSelf={align} flexDirection="row">
-            <Text color={dark} wrap="clip">▟</Text>
-            <Text color={o.fill} backgroundColor={dark} wrap="clip">{'▄'.repeat(band)}</Text>
-            <Text color={dark} wrap="clip">▙</Text>
-          </Box>
-        ) : (
-          <Box width={o.width} alignSelf={align}>
-            <Text color={dark} wrap="clip">{`▗${'▄'.repeat(band)}▖`}</Text>
-          </Box>
-        )}
+        {edgeRow(tallTop, ['▟', '▙'], `▗${'▄'.repeat(band)}▖`, '▄')}
         <Box flexDirection="row" width={o.width} alignSelf={align}>
           <Box width={1} flexShrink={0} backgroundColor={dark} />
           <Box
@@ -987,17 +989,47 @@ function bubble(
           </Box>
           <Box width={1} flexShrink={0} backgroundColor={dark} />
         </Box>
-        {tallBottom ? (
-          <Box width={o.width} alignSelf={align} flexDirection="row">
-            <Text color={dark} wrap="clip">▜</Text>
-            <Text color={o.fill} backgroundColor={dark} wrap="clip">{'▀'.repeat(band)}</Text>
-            <Text color={dark} wrap="clip">▛</Text>
+        {edgeRow(tallBottom, ['▜', '▛'], `▝${'▀'.repeat(band)}▘`, '▀')}
+      </Box>
+    )
+  }
+
+  if (o.shape === 'stepborder' && o.width >= 6) {
+    // The `step` shape with a slightly darker border of one thickness all
+    // the way round. The top and bottom rows are a full row tall, as step's
+    // are: each end steps in over two cells in the darker shade, and between
+    // them the outer half of the row is the border and the inner half the
+    // fill (one cell, two colours). A one-cell column of the darker shade
+    // runs down each side: empty Boxes that stretch to the body's height, so
+    // no row count is needed; each takes one of the padding's columns.
+    const dark = darkerOf(o.fill)
+    const band = Math.max(0, o.width - 4)
+
+    return (
+      <Box key={`shape-${o.who}`} flexDirection="column" width={o.width}>
+        <Box width={o.width} alignSelf={align} flexDirection="row">
+          <Text color={dark} wrap="clip">▗▟</Text>
+          <Text color={o.fill} backgroundColor={dark} wrap="clip">{'▄'.repeat(band)}</Text>
+          <Text color={dark} wrap="clip">▙▖</Text>
+        </Box>
+        <Box flexDirection="row" width={o.width} alignSelf={align}>
+          <Box width={1} flexShrink={0} backgroundColor={dark} />
+          <Box
+            key={`bubble-${o.who}`}
+            width={o.width - 2}
+            paddingX={Math.max(0, PAD_X - 1)}
+            paddingY={PAD_Y}
+            backgroundColor={o.fill}
+          >
+            {o.children as never}
           </Box>
-        ) : (
-          <Box width={o.width} alignSelf={align}>
-            <Text color={dark} wrap="clip">{`▝${'▀'.repeat(band)}▘`}</Text>
-          </Box>
-        )}
+          <Box width={1} flexShrink={0} backgroundColor={dark} />
+        </Box>
+        <Box width={o.width} alignSelf={align} flexDirection="row">
+          <Text color={dark} wrap="clip">▝▜</Text>
+          <Text color={o.fill} backgroundColor={dark} wrap="clip">{'▀'.repeat(band)}</Text>
+          <Text color={dark} wrap="clip">▛▘</Text>
+        </Box>
       </Box>
     )
   }
@@ -1811,7 +1843,7 @@ function plainRows(text: string, shape: Shape, width: number): number {
   const inner = Math.max(1, shape === 'round' ? width - 4 : width - 2 * PAD_X)
   const lines = text.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil(lineCells(line) / inner)), 0)
 
-  return lines + (shape === 'round' || shape === 'block' || shape === 'step' || shape === 'bordered' ? 2 : 0) + 2 * PAD_Y
+  return lines + (shape === 'round' || shape === 'block' || shape === 'step' || shape === 'bordered' || shape === 'stepborder' ? 2 : 0) + 2 * PAD_Y
 }
 
 // The faded copy of a quoted message: one line in a small bubble, on the side
@@ -2545,7 +2577,7 @@ export const register: Register = on => {
     }
 
     if (word === 'style') {
-      const picked = words.length === 2 ? choiceOf(second) : undefined
+      const picked = words.length >= 2 ? choiceOf(words.slice(1).join(' ')) : undefined
       if (picked !== undefined) {
         await setPref($, { shape: picked })
         await redraw($)

@@ -19,7 +19,8 @@
 // Caps) cannot be picked any more.
 // `bordered` is a filled bubble with a slightly darker border of one
 // thickness all the way round (drawn in register's `bubble`).
-export type Shape = 'pill' | 'tail' | 'block' | 'round' | 'rounded' | 'step' | 'bordered'
+// `stepborder` ("step border") is that border on the `step` shape.
+export type Shape = 'pill' | 'tail' | 'block' | 'round' | 'rounded' | 'step' | 'bordered' | 'stepborder'
 export type Side = 'sent' | 'received'
 export type Edges = {
   top: string
@@ -27,7 +28,7 @@ export type Edges = {
   tailAt: 'left' | 'right' | 'none'
 }
 
-export const SHAPES: readonly Shape[] = ['pill', 'tail', 'block', 'round', 'rounded', 'step', 'bordered']
+export const SHAPES: readonly Shape[] = ['pill', 'tail', 'block', 'round', 'rounded', 'step', 'bordered', 'stepborder']
 
 export function isShape(value: unknown): value is Shape {
   return typeof value === 'string' && (SHAPES as readonly string[]).includes(value)
@@ -37,7 +38,7 @@ export function isShape(value: unknown): value is Shape {
 // "round" means this copy's `rounded`. The Bubble Caps `round` was taken out
 // (it drew badly in VS Code on Windows): it cannot be chosen, and a saved one
 // draws `block`. Its drawing code is still here, unused.
-export const CHOICES: readonly string[] = ['block', 'pill', 'tail', 'round', 'step', 'border']
+export const CHOICES: readonly string[] = ['block', 'pill', 'tail', 'round', 'step', 'border', 'step border']
 
 // The shape a typed word picks, or undefined when it is not a style.
 export function choiceOf(word: unknown): Shape | undefined {
@@ -47,13 +48,14 @@ export function choiceOf(word: unknown): Shape | undefined {
   if (w === 'block' || w === 'pill' || w === 'tail' || w === 'step') return w
   // The style word is "border"; the shape is kept as `bordered`.
   if (w === 'border' || w === 'bordered') return 'bordered'
+  if (/^step[\s_-]*border(ed)?$/.test(w) || /^border(ed)?[\s_-]*step$/.test(w)) return 'stepborder'
 
   return undefined
 }
 
 // A shape's name as a person reads it.
 export function shapeName(shape: Shape): string {
-  return shape === 'rounded' ? 'round' : shape === 'bordered' ? 'border' : shape
+  return shape === 'rounded' ? 'round' : shape === 'bordered' ? 'border' : shape === 'stepborder' ? 'step border' : shape
 }
 
 // The `rounded` style's pieces, all drawn by VS Code's terminal itself.
@@ -70,7 +72,7 @@ export function bubbleEdges(shape: Shape, width: number, side: Side, hasTail = f
   const middle = '▀'.repeat(w - 2)
 
   // Too narrow for its border, a `bordered` bubble draws these plain rows.
-  if (shape === 'pill' || shape === 'bordered') {
+  if (shape === 'pill' || shape === 'bordered' || shape === 'stepborder') {
     return { top, bottom: `▝${middle}▘`, tailAt: 'none' }
   }
 

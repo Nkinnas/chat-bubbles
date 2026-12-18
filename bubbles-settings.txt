@@ -1,8 +1,8 @@
 # The colour theme in use: one of the [names] at the bottom
 look = pink teal
 
-# block, pill, tail, round, step or border
-style = border
+# block, pill, tail, round, step, border or step border
+style = step border
 
 # mascot, logo, bounce or dots
 typing = mascot
@@ -25,7 +25,7 @@ max text width = 68
 side padding = 2
 
 # Empty rows inside a bubble above and below the text: 0 to 3, halves allowed (0.5, 1.5)
-top and bottom padding = 1
+top and bottom padding = .5
 
 # Colour themes. Colours: purple, blue, teal, green, yellow, orange, red,
 # pink, black, white, a code like #5E35B1, or default
