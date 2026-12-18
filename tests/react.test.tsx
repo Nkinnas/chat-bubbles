@@ -387,7 +387,7 @@ test('Claude\'s answer to a threaded reply hooks onto the thread line', async ($
   await other.unmount()
 })
 
-skipped('a round badge is a small round bubble: pad rows above and below the glyph', async ($, on) => {
+test('a round badge is a small round bubble: pad rows above and below the glyph', async ($, on) => {
   const clock = engine(on, ['p1'], {}, { style: 'round' })
   const ui = await $.ui.mount({ ...REPLY, requestId: 'r1', surface: 'terminal' })
   await hold(ui, 'r1')

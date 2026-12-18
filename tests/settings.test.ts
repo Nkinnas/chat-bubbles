@@ -148,3 +148,11 @@ test('the idle mascot stays awake, then sleeps with a z drifting up', () => {
 test('side padding is 1 to 4', () => { expect(parseSettings('side padding = 1').padding).toBe(1); expect(parseSettings('side padding = 9').padding).toBe(undefined) })
 test('bordered is a style, its border a darker shade of the fill', () => { expect(luminance(darkerOf('#00796B')) < luminance('#00796B')).toBe(true); expect(choiceOf('Border')).toBe('bordered'); expect(shapeName('bordered')).toBe('border'); expect(choiceOf('Step Border')).toBe('stepborder'); expect(shapeName('stepborder')).toBe('step border') })
 test('top and bottom padding is 0 to 3', () => { expect(parseSettings('top and bottom padding = 1').paddingY).toBe(1); expect(parseSettings('top and bottom padding = 0').paddingY).toBe(0); expect(parseSettings('top and bottom padding = 0.5').paddingY).toBe(0.5); expect(parseSettings('top and bottom padding = 1.5').paddingY).toBe(1.5); expect(parseSettings('top and bottom padding = 7').paddingY).toBe(undefined) })
+
+test('"mac" picks the Bubble Caps round, and reads back as mac', () => {
+  expect(choiceOf('mac')).toBe('round')
+  expect(choiceOf(' Mac ')).toBe('round')
+  expect(shapeName('round')).toBe('mac')
+  // "round" is still this copy's own curved style.
+  expect(choiceOf('round')).toBe('rounded')
+})

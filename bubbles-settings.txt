@@ -1,8 +1,8 @@
 # The colour theme in use: one of the [names] at the bottom
 look = pink teal
 
-# block, pill, tail, round, step, border or step border
-style = step border
+# block, pill, tail, round, step, border, step border or mac (mac needs the Bubble Caps font)
+style = Mac
 
 # mascot, logo, bounce or dots
 typing = mascot

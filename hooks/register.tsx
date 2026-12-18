@@ -1139,13 +1139,11 @@ const TYPING_DOT = cp(0xe0a6)
 const AVATAR_TOP = cp(0xe0ce, 0xe0cf, 0xe0d0, 0xe0d1)
 const AVATAR_BOTTOM = cp(0xe0d2, 0xe0d3, 0xe0d4, 0xe0d5)
 
-// The shape a draw uses. `round` relies on rows that redraw (its cap columns
-// read their height after layout), which only the full-screen layout does: off
-// full screen a saved `round` draws `block`, everywhere.
+// The shape a draw uses. `round` ("mac") relies on rows that redraw (its cap
+// columns read their height after layout), which only the full-screen layout
+// does: off full screen a saved `round` draws `block`.
 function shapeFor(saved: Shape, viewport: { isFullscreen?: boolean } | undefined): Shape {
-  void viewport // `round` is removed from this copy: it draws `block` everywhere
-
-  return saved === 'round' ? 'block' : saved
+  return saved === 'round' && viewport?.isFullscreen !== true ? 'block' : saved
 }
 
 type RoundTable = Pick<Elements['terminal'], 'Box' | 'Text' | 'Client'>
@@ -2195,8 +2193,8 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'bubbles',
-      description: 'Chat bubbles: on, off, detail on|off, style block|pill|tail|round|step',
-      argumentHint: 'on|off | detail on|off | style block|pill|tail|round|step',
+      description: 'Chat bubbles: on, off, detail on|off, style block|pill|tail|round|step|border|step border|mac, tail on|off',
+      argumentHint: 'on|off | detail on|off | style block|pill|tail|round|step|border|step border|mac | tail on|off',
     })
     // Once per session; a failed read is dropped and retried on first use.
     await startRead($).catch(() => undefined)

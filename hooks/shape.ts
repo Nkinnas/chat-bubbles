@@ -16,7 +16,7 @@
 // a taller one has a quarter-circle at each corner (U+1FBEC to U+1FBEF).
 // Another terminal may show boxes for those; `step` is the same idea in
 // plain quadrant blocks, which every terminal has. The older `round` (Bubble
-// Caps) cannot be picked any more.
+// Caps) is picked as "mac".
 // `bordered` is a filled bubble with a slightly darker border of one
 // thickness all the way round (drawn in register's `bubble`).
 // `stepborder` ("step border") is that border on the `step` shape.
@@ -35,16 +35,18 @@ export function isShape(value: unknown): value is Shape {
 }
 
 // The style words a person can type, in /bubbles and in the settings file.
-// "round" means this copy's `rounded`. The Bubble Caps `round` was taken out
-// (it drew badly in VS Code on Windows): it cannot be chosen, and a saved one
-// draws `block`. Its drawing code is still here, unused.
-export const CHOICES: readonly string[] = ['block', 'pill', 'tail', 'round', 'step', 'border', 'step border']
+// "round" means this copy's `rounded`. "mac" is the original Bubble Caps
+// `round`: it needs the Bubble Caps font and the full-screen view, and it was
+// taken out once because it drew badly in VS Code on Windows. Off full screen
+// a saved `round` draws `block`.
+export const CHOICES: readonly string[] = ['block', 'pill', 'tail', 'round', 'step', 'border', 'step border', 'mac']
 
 // The shape a typed word picks, or undefined when it is not a style.
 export function choiceOf(word: unknown): Shape | undefined {
   if (typeof word !== 'string') return undefined
   const w = word.trim().toLowerCase()
   if (w === 'round' || w === 'rounded') return 'rounded'
+  if (w === 'mac') return 'round'
   if (w === 'block' || w === 'pill' || w === 'tail' || w === 'step') return w
   // The style word is "border"; the shape is kept as `bordered`.
   if (w === 'border' || w === 'bordered') return 'bordered'
@@ -55,7 +57,15 @@ export function choiceOf(word: unknown): Shape | undefined {
 
 // A shape's name as a person reads it.
 export function shapeName(shape: Shape): string {
-  return shape === 'rounded' ? 'round' : shape === 'bordered' ? 'border' : shape === 'stepborder' ? 'step border' : shape
+  return shape === 'rounded'
+    ? 'round'
+    : shape === 'round'
+      ? 'mac'
+      : shape === 'bordered'
+        ? 'border'
+        : shape === 'stepborder'
+          ? 'step border'
+          : shape
 }
 
 // The `rounded` style's pieces, all drawn by VS Code's terminal itself.

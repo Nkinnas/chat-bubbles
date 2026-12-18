@@ -337,7 +337,7 @@ test('T2: a table wider than 85% of the row gets a bubble whose inside holds it'
 // column) may be laid out by the engine as a "Field: value" list about
 // columns - 4 wide, which wraps inside any bubble. Readable beats the look:
 // that reply is the engine's own row. A table that fits keeps its bubble.
-skipped('T3: a reply whose table no bubble can hold is the engine row; one that fits is a bubble', async ($, on) => {
+test('T3: a reply whose table no bubble can hold is the engine row; one that fits is a bubble', async ($, on) => {
   engineDraws(on, { style: 'round' })
   const draw = async (text: string, columns: number) => {
     const ui = await mountRowOf($)({ ...REPLY, requestId: 'r1', viewport: { ...FULLSCREEN, columns }, surface: 'terminal', props: { ...REPLY.props, text } })
@@ -580,7 +580,7 @@ test('a drawn reply with a table takes the estimated width', async ($, on) => {
 
 // ---- styles --------------------------------------------------------------
 
-skipped('/bubbles style picks the shape, is stored, and lists the names when unknown', async ($, on) => {
+test('/bubbles style picks the shape, is stored, and lists the names when unknown', async ($, on) => {
   engineDraws(on)
 
   expect((await typed($, 'style tail')).text).toBe('Style tail.')
@@ -595,8 +595,12 @@ skipped('/bubbles style picks the shape, is stored, and lists the names when unk
   expect((await ui.find({ key: 'bubble-user' }))?.props.paddingY).toBe(1)
   await ui.unmount()
 
-  expect((await typed($, 'style oval')).text).toBe('Styles: pill, tail, block, round.')
+  expect((await typed($, 'style oval')).text).toBe('Styles: block, pill, tail, round, step, border, step border, mac.')
   expect((await typed($, '')).text).toBe('Chat bubbles on in this chat. Detail off. Style block. Tail on.')
+
+  // "mac" is the Bubble Caps round, stored as `round`.
+  expect((await typed($, 'style mac')).text).toBe('Style mac.')
+  expect((await typed($, '')).text).toBe('Chat bubbles on in this chat. Detail off. Style mac. Tail on.')
 
   expect((await typed($, 'style pill')).text).toBe('Style pill.')
   ui = await mountRowOf($)({ ...PROMPT, surface: 'terminal' })
@@ -1195,7 +1199,7 @@ test('V2: a name drops bidi controls and zero-width characters', () => {
 })
 
 // V3: a one-line round bubble only when every character takes one cell.
-skipped('V3: wide characters keep the cap columns in round', async ($, on) => {
+test('V3: wide characters keep the cap columns in round', async ($, on) => {
   engineDraws(on, { style: 'round' })
   for (const [id, text] of [['w1', '日本語のテキスト'], ['w2', '👍👍👍']] as const) {
     const ui = await mountRowOf($)({ ...PROMPT, requestId: id, viewport: FULLSCREEN, surface: 'terminal', props: { ...PROMPT.props, text } })
@@ -1364,7 +1368,7 @@ test('P1a: text wrapped in markup is left to the engine, never bubbled or hidden
   }
 })
 
-skipped('P1a: in round, full screen, the line sits over the text, past the tail and the cap', async ($, on) => {
+test('P1a: in round, full screen, the line sits over the text, past the tail and the cap', async ($, on) => {
   engineDraws(on, { style: 'round' })
   const ui = await mountRowOf($)({
     ...PROMPT,
@@ -1609,7 +1613,7 @@ test('L1: a summary row is a received bubble in clean mode; the engine row with 
   await detail.unmount()
 })
 
-skipped('L1: in round, full screen, a summary carries the same caps as any reply', async ($, on) => {
+test('L1: in round, full screen, a summary carries the same caps as any reply', async ($, on) => {
   engineDraws(on, { style: 'round' })
   const ui = await mountRowOf($)({
     ...REPLY,
@@ -1875,7 +1879,7 @@ function textOf(node: unknown): string {
   return kids.map(textOf).join('')
 }
 
-skipped('round: a one-line sent bubble with its tail', async ($, on) => {
+test('round: a one-line sent bubble with its tail', async ($, on) => {
   engineDraws(on, { style: 'round' })
   const ui = await mountRowOf($)({ ...PROMPT, requestId: 'm1', viewport: FULLSCREEN, surface: 'terminal' })
 
@@ -1899,7 +1903,7 @@ skipped('round: a one-line sent bubble with its tail', async ($, on) => {
   await ui.unmount()
 })
 
-skipped('S3: a bubble whose text wraps or has a line break keeps its cap columns', async ($, on) => {
+test('S3: a bubble whose text wraps or has a line break keeps its cap columns', async ($, on) => {
   engineDraws(on, { style: 'round' })
   const broken = await mountRowOf($)({ ...PROMPT, requestId: 'm2', viewport: FULLSCREEN, surface: 'terminal', props: { ...PROMPT.props, text: 'hello\nthere' } })
   expect(await capColumnOf(broken, 'cap-left:m2')).toMatchObject({ first: g(0xe0b2, 0xe0b3), last: g(0xe0b4, 0xe0b5), fill: '#0073EB' })
@@ -1911,7 +1915,7 @@ skipped('S3: a bubble whose text wraps or has a line break keeps its cap columns
   await long.unmount()
 })
 
-skipped('round: tail off draws the plain pill', async ($, on) => {
+test('round: tail off draws the plain pill', async ($, on) => {
   engineDraws(on, { style: 'round', tail: false })
   const ui = await mountRowOf($)({ ...PROMPT, requestId: 'm1', viewport: FULLSCREEN, surface: 'terminal' })
 
@@ -1922,7 +1926,7 @@ skipped('round: tail off draws the plain pill', async ($, on) => {
   await ui.unmount()
 })
 
-skipped('round: a received bubble with its tail on the left', async ($, on) => {
+test('round: a received bubble with its tail on the left', async ($, on) => {
   engineDraws(on, { style: 'round' })
   const ui = await mountRowOf($)({ ...REPLY, requestId: 'r1', viewport: FULLSCREEN, surface: 'terminal', props: { ...REPLY.props, text: 'Hi there, friend.' } })
 
@@ -1982,7 +1986,7 @@ async function capColumnOf(ui: { find: (q: { key?: string }) => Promise<unknown>
 // cap: two rows of its own, so the row is as tall as the body and the column
 // follows it down as well as up. (The kit lays out no host tree: the live
 // scroll and resize captures prove the rows.)
-skipped('B: cap columns are in the flow: first cap, growing fill, last cap; no Client, no absolute span', async ($, on) => {
+test('B: cap columns are in the flow: first cap, growing fill, last cap; no Client, no absolute span', async ($, on) => {
   engineDraws(on, { style: 'round' })
   const ui = await mountRowOf($)({ ...PROMPT, requestId: 'm1', viewport: FULLSCREEN, surface: 'terminal', props: { ...PROMPT.props, text: 'hello\nthere' } })
 
@@ -2009,7 +2013,7 @@ test('round: a received cap column with the tail, and one without', () => {
   expect(capGlyphs(right, 2)).toEqual([g(0xe0bd, 0xe0bc), g(0xe0bf, 0xe0be)])
 })
 
-skipped('round: the typing pill, its dots the font\'s dot, the bright one moving', async ($, on) => {
+test('round: the typing pill, its dots the font\'s dot, the bright one moving', async ($, on) => {
   engineDraws(on, { style: 'round' })
   const ui = await mountRowOf($)({ ...SPINNER, viewport: FULLSCREEN, surface: 'terminal' })
 
@@ -2028,7 +2032,7 @@ skipped('round: the typing pill, its dots the font\'s dot, the bright one moving
   await ui.unmount()
 })
 
-skipped('J1: the registered command names every style and the tail switch', async ($, on) => {
+test('J1: the registered command names every style and the tail switch', async ($, on) => {
   engineDraws(on)
   const registered: { description?: string; argumentHint?: string }[] = []
   on('command.register', (_, e) => {
@@ -2040,13 +2044,13 @@ skipped('J1: the registered command names every style and the tail switch', asyn
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
 
-  expect(registered[0]?.argumentHint).toBe('on|off | detail on|off | style block|pill|tail|round | tail on|off')
+  expect(registered[0]?.argumentHint).toBe('on|off | detail on|off | style block|pill|tail|round|step|border|step border|mac | tail on|off')
   expect(registered[0]?.description).toBe(
-    'Chat bubbles: on, off, detail on|off, style block|pill|tail|round, tail on|off',
+    'Chat bubbles: on, off, detail on|off, style block|pill|tail|round|step|border|step border|mac, tail on|off',
   )
 })
 
-skipped('/bubbles tail on|off is stored and reported', async ($, on) => {
+test('/bubbles tail on|off is stored and reported', async ($, on) => {
   engineDraws(on)
 
   expect((await typed($, 'tail off')).text).toBe('Tail off.')
@@ -2057,7 +2061,7 @@ skipped('/bubbles tail on|off is stored and reported', async ($, on) => {
 })
 
 // K1: the round thread opens with the avatar.
-skipped('K1: in round, full screen, the thread opens with the two avatar rows', async ($, on) => {
+test('K1: in round, full screen, the thread opens with the two avatar rows', async ($, on) => {
   engineDraws(on, { style: 'round' })
   mock.clock(on, { now: START + 5 * MINUTE })
   stamped(on, [{ uuid: 'p1', at: START }])
@@ -2112,7 +2116,7 @@ test('K2: a saved round off full screen draws block everywhere', async ($, on) =
   await header.unmount()
 })
 
-skipped('K2: the same saved round, full screen, draws round', async ($, on) => {
+test('K2: the same saved round, full screen, draws round', async ($, on) => {
   engineDraws(on, { style: 'round' })
   for (const [target, glyph] of [
     [PROMPT, 0xe0b0],
