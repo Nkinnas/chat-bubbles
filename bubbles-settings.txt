@@ -1,23 +1,55 @@
-# Chat bubbles settings
-#
-# Change a value, save the file, and it takes effect with your next message.
-# Lines that start with # are notes and are ignored.
-#
-# Colours: purple, violet, lavender, blue, navy, teal, green, lime, yellow,
-# gold, orange, red, pink, magenta, brown, black
-# or any colour code such as #5E35B1.
-# Write "default" for the original colour (gray for Claude, blue for you).
-# A colour is shaded a little when needed so the text on it stays readable.
+# The colour theme in use: one of the [names] at the bottom
+look = pink teal
 
-claude bubble = purple
+# block, pill, tail, round, step or border
+style = border
+
+# mascot, logo, bounce or dots
+typing = mascot
+
+# on or off
+tail = on
+detail = on
+status line = on
+idle mascot = on
+my text bold = on
+
+# Minutes before the idle mascot falls asleep
+sleep after = 3
+
+# How wide a bubble can get: percent of the window, and most letters per line
+bubble width = 75
+max text width = 68
+
+# Empty space inside a bubble on each side of the text: 1 to 4
+side padding = 2
+
+# Empty rows inside a bubble above and below the text: 0 to 3, halves allowed (0.5, 1.5)
+top and bottom padding = 1
+
+# Colour themes. Colours: purple, blue, teal, green, yellow, orange, red,
+# pink, black, white, a code like #5E35B1, or default
+
+[pink teal]
+claude bubble = pink
 my bubble = teal
+my text = default
+mascot colour = teal
 
-# Bubble shape: block, pill or tail
-style = pill
+[purple red]
+claude bubble = purple
+my bubble = red
+my text = default
+mascot colour = red
 
-# Show the tool steps and status lines: on or off
-detail = off
+[Christmas]
+claude bubble = #1B5E20
+my bubble = #C62828
+my text = white
+mascot colour = #FFD54F
 
-# The /bubbles commands still work. Whichever you changed last wins:
-# saving this file applies what it says, and a /bubbles command after that
-# holds until you save this file again.
+[Halloween]
+claude bubble = #2D1B4E
+my bubble = #E65100
+my text = black
+mascot colour = #76FF03

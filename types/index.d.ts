@@ -60,6 +60,9 @@ declare module 'claude-code' {
       // (iTerm2 3.5+, full screen only), 'no' (cells instead), null before the
       // check.
       pixels: 'kitty' | 'iterm' | 'no' | null
+      // What Claude is doing right now, for the mascot's moves and the status
+      // line: thinking, writing a file, reading or searching, running a command.
+      activity: 'think' | 'type' | 'look' | 'run'
     }
   }
 }

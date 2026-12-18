@@ -44,6 +44,9 @@ export type HoldProps = {
   isMarkdown: boolean
   // The plain words' colour; markdown keeps the engine's own colours.
   color?: string
+  // The settings file's text style: bold, italic, underline for plain words;
+  // dim for Claude's markdown.
+  look?: { bold?: boolean; italic?: boolean; underline?: boolean; dim?: boolean }
   fill: string
   // The fill at the end of a full hold.
   pressFill: string
@@ -139,9 +142,17 @@ const Hold: ClientModule<HoldProps, number> = (props, surface) => {
 
   const fill = mix(props.fill, props.pressFill, surface.state ?? 0)
   const words = props.isMarkdown ? (
-    <Markdown text={props.text} />
+    <Markdown text={props.text} dimColor={props.look?.dim === true} />
   ) : (
-    <Text color={props.color} backgroundColor={fill}>{props.text}</Text>
+    <Text
+      color={props.color}
+      backgroundColor={fill}
+      bold={props.look?.bold === true}
+      italic={props.look?.italic === true}
+      underline={props.look?.underline === true}
+    >
+      {props.text}
+    </Text>
   )
   const body = (
     <Box key={`bubble-${props.who}`} width={props.width} paddingX={props.padX} paddingY={props.padY} backgroundColor={fill}>

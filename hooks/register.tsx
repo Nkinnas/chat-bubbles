@@ -44,9 +44,12 @@ import {
   withoutImageMarks,
   withoutPaths,
 } from './picture'
+import { HEAD_AHEAD, HEAD_LEFT, HEAD_RIGHT, IDLE_WIDTH, LOGO_KINDS, MASCOT_MOVES, MASCOT_WIDTH } from './typing'
+import type { MascotMove } from './typing'
 import { SETTINGS_FILE, colorOf, forDarkText, forWhiteText, mix, parseSettings } from './settings'
+import { darkerOf } from './settings'
 import type { FileSettings } from './settings'
-import { CHOICES, bubbleEdges, isChoice, isShape } from './shape'
+import { CHOICES, PILL_LEFT, PILL_RIGHT, PILL_TAIL_LEFT, PILL_TAIL_RIGHT, bubbleEdges, choiceOf, isShape, shapeName } from './shape'
 import type { Shape, Side } from './shape'
 
 // Sent text on either fill.
@@ -212,11 +215,15 @@ async function refreshSettings($: EngineInterface, isQuiet = false) {
   if (text === settingsText) return
   settingsText = text
   settingsNow = parseSettings(text)
+  PAD_X = settingsNow.padding ?? DEFAULT_PAD_X
+  PAD_Y = Math.floor(settingsNow.paddingY ?? 0)
+  HALF_PAD_Y = (settingsNow.paddingY ?? 0) % 1 !== 0
   tinted.clear()
   try {
     if (text !== '' && (await $.store.get(SETTINGS_SEEN_KEY)) !== text) {
       const change: Partial<Prefs> = {}
-      if (isChoice(settingsNow.style)) change.shape = settingsNow.style
+      const picked = choiceOf(settingsNow.style)
+      if (picked !== undefined) change.shape = picked
       if (settingsNow.tail !== undefined) change.tail = settingsNow.tail
       if (settingsNow.detail !== undefined) change.detail = settingsNow.detail
       if (Object.keys(change).length > 0) await setPref($, change)
@@ -225,6 +232,7 @@ async function refreshSettings($: EngineInterface, isQuiet = false) {
   } catch {
     // The colours still apply; the switches stay as /bubbles left them.
   }
+  showStatus($) // the status line may have been switched on or off
   if (!isQuiet) await redraw($)
 }
 
@@ -264,7 +272,17 @@ const SENT_SHARE = 0.75
 const RECEIVED_SHARE = 0.75
 const MAX_TEXT = 68 // columns of text in a bubble at most, before its padding
 const RECEIVED_WIDE_SHARE = 0.85
-const PAD_X = 2 // columns inside a bubble, left and right
+// Columns inside a bubble, left and right. The settings file can change it
+// (side padding), so it is set again each time that file is read.
+const DEFAULT_PAD_X = 2
+let PAD_X = DEFAULT_PAD_X
+// Empty rows inside a bubble above and below its text, from the settings
+// file (top and bottom padding); added to what a shape has of its own.
+let PAD_Y = 0
+// The half row of a padding like 1.5: drawn by making the bubble's top and
+// bottom edges a full row tall where they are half (not in `step` and
+// `block`, whose edges have no half to grow by; there it is left out).
+let HALF_PAD_Y = false
 const SPARE = 2 // columns a table or fence estimate keeps in hand
 const TIME_GAP_MS = 15 * 60_000
 const FALLBACK_COLUMNS = 80
@@ -385,6 +403,9 @@ const pictures = atom({ plugin: 'chat-bubbles', key: 'pictures' } as const, {})
 // How this terminal draws real pixels (picture.ts, pixelKind), checked once a
 // session; null before the check.
 const pixels = atom({ plugin: 'chat-bubbles', key: 'pixels' } as const, null)
+// What Claude is doing right now (the mascot's move, the status line's
+// words): set around each of the main conversation's tool calls.
+const activity = atom({ plugin: 'chat-bubbles', key: 'activity' } as const, 'think')
 
 type Table = Pick<Elements['terminal'], 'Box' | 'Text'>
 
@@ -659,8 +680,126 @@ function measureContent(markdown: string): { widest: number; table: number } | u
 
 // The widest a plain bubble gets: 68 columns of text plus its padding, or its
 // share of the row, whichever is smaller.
+// The settings file can change both (bubble width, max text width).
 function narrowCap(columns: number, share: number): number {
-  return Math.max(4, Math.min(MAX_TEXT + 2 * PAD_X, Math.floor(columns * share)))
+  const most = settingsNow.maxText ?? MAX_TEXT
+
+  return Math.max(4, Math.min(most + 2 * PAD_X, Math.floor(columns * (settingsNow.width ?? share))))
+}
+
+// The person's own words as the settings file styles them: colour (white
+// unless set) and bold, italic, underline. Only the switches that are on are
+// named, so a row with none set is drawn exactly as before.
+// What the settings file adds to the typing bubble's Client: nothing for the
+// hopping dots, `bounce: false` for still ones, the mascot's colour for it.
+// Which of the logo's animations this turn shows: picked at random as each
+// turn begins (session.state going busy).
+let logoKind = 0
+// The idle mascot (above the prompt while it is the person's turn): when it
+// last woke. A new value remounts it, awake. It wakes when a turn ends and
+// when the person types while it sleeps.
+let idleSince = Date.now()
+const SLEEP_AFTER_MIN = 3
+
+function sleepAfterMs(): number {
+  return (settingsNow.sleepAfter ?? SLEEP_AFTER_MIN) * 60_000
+}
+
+// The mascot's animation this turn, picked at random the same way.
+let mascotMove: MascotMove = 'think'
+
+function typingLook(move: MascotMove): { bounce?: false; mascot?: string; move?: MascotMove; logo?: string; kind?: number } {
+  if (settingsNow.typing === 'dots') return { bounce: false }
+  if (settingsNow.typing === 'logo') return { logo: settingsNow.mascot ?? CLAUDE_ORANGE, kind: logoKind }
+  if (settingsNow.typing === 'mascot') return { mascot: settingsNow.mascot ?? CLAUDE_ORANGE, move }
+
+  return {}
+}
+
+// ---- what Claude is doing: the mascot's move and the status line -------------
+// A tool call of the main conversation sets the activity while it runs; it
+// goes back to thinking when the call ends. Only kept up when something shows
+// it (the mascot, or the status line), so nothing is written otherwise.
+function moveOf(tool: string): MascotMove {
+  if (tool === 'Edit' || tool === 'Write' || tool === 'NotebookEdit') return 'type'
+  if (tool === 'Bash' || tool === 'PowerShell') return 'run'
+  if (/^(Read|Grep|Glob|WebFetch|WebSearch|ToolSearch|Agent)$/.test(tool)) return 'look'
+
+  return 'think'
+}
+
+function showsActivity(): boolean {
+  return settingsNow.typing === 'mascot' || settingsNow.status === true
+}
+
+// The tool call that last set the activity: only its end resets it.
+let activityBy: string | undefined
+let moveNow: MascotMove = 'think'
+
+async function setActivity($: EngineInterface, move: MascotMove) {
+  moveNow = move
+  try {
+    if ((await read($, activity)) !== move) await update($, activity, () => move)
+  } catch {
+    // The mascot keeps its last move.
+  }
+  showStatus($)
+}
+
+// The status line: the mascot's face and a few words. Off unless the settings
+// file turns it on. `done!` shows for DONE_MS after a turn, then `your turn`.
+const DONE_MS = 4000
+const FACE = HEAD_AHEAD.trim()
+let stateNow: 'busy' | 'waiting' | 'idle' = 'idle'
+let waitingForNow: string | undefined
+let doneUntil = 0
+let statusShown: string | undefined
+
+export function statusText(o: {
+  isOn: boolean
+  state: 'busy' | 'waiting' | 'idle'
+  waitingFor?: string
+  move: MascotMove
+  isJustDone: boolean
+}): string | undefined {
+  if (!o.isOn) return undefined
+  if (o.state === 'waiting') return `${FACE} needs you${o.waitingFor === undefined ? '' : `: ${o.waitingFor}`}`
+  if (o.state === 'busy') {
+    if (o.move === 'type') return `${FACE} writing`
+    if (o.move === 'run') return `${FACE} running a command`
+    if (o.move === 'look') return `${HEAD_LEFT.trim()} reading`
+
+    return `${HEAD_RIGHT.trim()} thinking`
+  }
+
+  return o.isJustDone ? `▝${FACE}▘ done!` : `${FACE} your turn`
+}
+
+function showStatus($: EngineInterface) {
+  const text = statusText({
+    isOn: settingsNow.status === true,
+    state: stateNow,
+    ...(waitingForNow === undefined ? {} : { waitingFor: waitingForNow }),
+    move: moveNow,
+    isJustDone: Date.now() < doneUntil,
+  })
+  if (text === statusShown) return
+  statusShown = text
+  try {
+    $.ui.status(text)
+  } catch {
+    statusShown = undefined // no status line here: try again at the next change
+  }
+}
+function sentInk(): string {
+  return settingsNow.youText ?? WHITE
+}
+function sentLook(): { bold?: true; italic?: true; underline?: true } {
+  return {
+    ...(settingsNow.youBold === true ? { bold: true as const } : {}),
+    ...(settingsNow.youItalic === true ? { italic: true as const } : {}),
+    ...(settingsNow.youUnderline === true ? { underline: true as const } : {}),
+  }
 }
 
 // What a reply's width depends on, worked out once per text: a reply is drawn
@@ -754,24 +893,127 @@ function clockOf(at: number): string {
 // the body sit on the side away from the tail; the tail row is one wider.
 function bubble(
   { Box, Text }: Table,
-  o: { shape: Shape; side: Side; width: number; fill: string; who: string; children: unknown },
+  o: {
+    shape: Shape
+    side: Side
+    width: number
+    fill: string
+    who: string
+    children: unknown
+    // The body's words, when it is text: a `rounded` bubble that is surely
+    // one row is drawn as a pill. `isMarkdown` when they are drawn as Markdown.
+    text?: string
+    isMarkdown?: boolean
+    isOneRow?: boolean
+    // The `rounded` style's tail (the tail switch); other styles ignore it.
+    tail?: boolean
+  },
 ) {
-  const edges = bubbleEdges(o.shape, o.width, o.side)
+  // Off: round is rounded corners on every bubble and nothing more (the
+  // owner's call). The pill ends and fins below are kept, unused.
+  const hasPillEnds = false
+  if (
+    hasPillEnds &&
+    o.shape === 'rounded' &&
+    o.width >= 4 &&
+    (o.isOneRow === true || (o.text !== undefined && isOneRowBody(o.text, o.width - 2 * PAD_X, o.isMarkdown === true)))
+  ) {
+    // A pill: half-circle ends one cell wide, the text one cell in from each.
+    // Its tail is a small fin in one more cell, on the side the bubble is on.
+    const hasFin = o.tail === true
+
+    return (
+      <Box key={`shape-${o.who}`} flexDirection="row" width={hasFin ? o.width + 1 : o.width}>
+        {hasFin && o.side === 'received' && <Text color={o.fill} wrap="clip">{PILL_TAIL_LEFT}</Text>}
+        <Text color={o.fill} wrap="clip">{PILL_LEFT}</Text>
+        <Box key={`bubble-${o.who}`} width={o.width - 2} paddingX={PAD_X - 1} backgroundColor={o.fill}>
+          {o.children as never}
+        </Box>
+        <Text color={o.fill} wrap="clip">{PILL_RIGHT}</Text>
+        {hasFin && o.side === 'sent' && <Text color={o.fill} wrap="clip">{PILL_TAIL_RIGHT}</Text>}
+      </Box>
+    )
+  }
+  const edges = bubbleEdges(o.shape, o.width, o.side, o.tail === true)
   const hasTail = edges.tailAt !== 'none'
   const align = o.side === 'sent' ? 'flex-start' : 'flex-end'
 
+  // The mascot's art is five half-rows tall, an odd number, so in a bubble
+  // that is the same above and below it sits half a row high. Its bubble
+  // gets half a row more background above it instead: the top edge is drawn
+  // a full row tall where it was half (in `step`, whose edges are full rows,
+  // the bottom one is drawn half).
+  const isMascot = o.who === 'typing' && settingsNow.typing === 'mascot'
+  const span = Math.max(0, Math.floor(o.width) - 2)
+  const canGrow = o.shape !== 'step' && o.shape !== 'block'
+  const tallTop = canGrow && (isMascot || HALF_PAD_Y)
+  const tallBottom = canGrow && HALF_PAD_Y && !hasTail
+  const topRow = tallTop ? `▟${'█'.repeat(span)}▙` : edges.top
+  const bottomRow = isMascot && o.shape === 'step' ? `▝${'▀'.repeat(span)}▘` : tallBottom ? `▜${'█'.repeat(span)}▛` : edges.bottom
+
+  if (o.shape === 'bordered' && o.width >= 6) {
+    // A slightly darker border of one thickness all the way round: half a
+    // row along the top and bottom (about as thick as a cell is wide), with
+    // a quarter cell at each end as the corner, and a one-cell column down
+    // each side. The side columns are empty Boxes that stretch to the body's
+    // height, so no row count is needed; each takes one of the padding's
+    // columns.
+    const dark = darkerOf(o.fill)
+    const band = Math.max(0, o.width - 2)
+
+    return (
+      <Box key={`shape-${o.who}`} flexDirection="column" width={o.width}>
+        {tallTop ? (
+          <Box width={o.width} alignSelf={align} flexDirection="row">
+            <Text color={dark} wrap="clip">▟</Text>
+            <Text color={o.fill} backgroundColor={dark} wrap="clip">{'▄'.repeat(band)}</Text>
+            <Text color={dark} wrap="clip">▙</Text>
+          </Box>
+        ) : (
+          <Box width={o.width} alignSelf={align}>
+            <Text color={dark} wrap="clip">{`▗${'▄'.repeat(band)}▖`}</Text>
+          </Box>
+        )}
+        <Box flexDirection="row" width={o.width} alignSelf={align}>
+          <Box width={1} flexShrink={0} backgroundColor={dark} />
+          <Box
+            key={`bubble-${o.who}`}
+            width={o.width - 2}
+            paddingX={Math.max(0, PAD_X - 1)}
+            paddingY={PAD_Y}
+            backgroundColor={o.fill}
+          >
+            {o.children as never}
+          </Box>
+          <Box width={1} flexShrink={0} backgroundColor={dark} />
+        </Box>
+        {tallBottom ? (
+          <Box width={o.width} alignSelf={align} flexDirection="row">
+            <Text color={dark} wrap="clip">▜</Text>
+            <Text color={o.fill} backgroundColor={dark} wrap="clip">{'▀'.repeat(band)}</Text>
+            <Text color={dark} wrap="clip">▛</Text>
+          </Box>
+        ) : (
+          <Box width={o.width} alignSelf={align}>
+            <Text color={dark} wrap="clip">{`▝${'▀'.repeat(band)}▘`}</Text>
+          </Box>
+        )}
+      </Box>
+    )
+  }
+
   return (
     <Box key={`shape-${o.who}`} flexDirection="column" width={hasTail ? o.width + 1 : o.width}>
-      {edges.top !== '' && (
+      {topRow !== '' && (
         <Box width={o.width} alignSelf={align}>
-          <Text color={o.fill} wrap="clip">{edges.top}</Text>
+          <Text color={o.fill} wrap="clip">{topRow}</Text>
         </Box>
       )}
       <Box
         key={`bubble-${o.who}`}
         width={o.width}
         paddingX={PAD_X}
-        paddingY={o.shape === 'block' ? 1 : 0}
+        paddingY={(o.shape === 'block' ? 1 : 0) + PAD_Y}
         backgroundColor={o.fill}
         alignSelf={align}
       >
@@ -779,7 +1021,7 @@ function bubble(
       </Box>
       {edges.bottom !== '' && (
         <Box width={hasTail ? o.width + 1 : o.width} alignSelf={align}>
-          <Text color={o.fill} wrap="clip">{edges.bottom}</Text>
+          <Text color={o.fill} wrap="clip">{bottomRow}</Text>
         </Box>
       )}
     </Box>
@@ -912,6 +1154,15 @@ function isOneRow(text: string, inner: number): boolean {
   // Every character one cell (ONE_CELL): a wide one may wrap where the count
   // says it fits, and a wrapped body needs the cap columns.
   return !/[\n\t]/.test(text) && ONE_CELL.test(text) && !hasWideBlocks(text) && lineCells(text) <= inner
+}
+
+// Whether a bubble's words are surely one row. Markdown that opens a block
+// (a heading, a list, a quote, a fence, a table) may draw taller than its
+// one line of source, so it is never counted as one row.
+function isOneRowBody(text: string, inner: number, isMarkdown: boolean): boolean {
+  if (!isOneRow(text, inner)) return false
+
+  return !isMarkdown || !/^\s*(#|>|[-*+]\s|\d+[.)]\s|```|~~~|\|)/.test(text)
 }
 
 // A `round` bubble `width` wide (text width + 4), plus one column for the tail:
@@ -1064,6 +1315,7 @@ function heldBubble(
     text: o.text,
     isMarkdown: o.isMarkdown,
     ...(o.color === undefined ? {} : { color: o.color }),
+    ...(o.isMarkdown ? (settingsNow.claudeDim === true ? { look: { dim: true } } : {}) : Object.keys(sentLook()).length > 0 ? { look: sentLook() } : {}),
     fill: o.fill,
     pressFill: o.pressFill,
   }
@@ -1073,7 +1325,7 @@ function heldBubble(
         <Client
           key={`hold:${o.id}`}
           module="./hold.tsx"
-          props={{ ...common, width: o.width, padX: PAD_X, padY: 1 }}
+          props={{ ...common, width: o.width, padX: PAD_X, padY: 1 + PAD_Y }}
         />
       </Box>
     )
@@ -1559,7 +1811,7 @@ function plainRows(text: string, shape: Shape, width: number): number {
   const inner = Math.max(1, shape === 'round' ? width - 4 : width - 2 * PAD_X)
   const lines = text.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil(lineCells(line) / inner)), 0)
 
-  return lines + (shape === 'round' || shape === 'block' ? 2 : 0)
+  return lines + (shape === 'round' || shape === 'block' || shape === 'step' || shape === 'bordered' ? 2 : 0) + 2 * PAD_Y
 }
 
 // The faded copy of a quoted message: one line in a small bubble, on the side
@@ -1911,8 +2163,8 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'bubbles',
-      description: 'Chat bubbles: on, off, detail on|off, style block|pill|tail',
-      argumentHint: 'on|off | detail on|off | style block|pill|tail',
+      description: 'Chat bubbles: on, off, detail on|off, style block|pill|tail|round|step',
+      argumentHint: 'on|off | detail on|off | style block|pill|tail|round|step',
     })
     // Once per session; a failed read is dropped and retried on first use.
     await startRead($).catch(() => undefined)
@@ -1995,6 +2247,55 @@ export const register: Register = on => {
     return result
   }).catch(($, e, next) => next(e))
 
+  // What Claude is doing, for the mascot and the status line: set while one
+  // of the main conversation's tool calls runs. The call itself is passed on
+  // untouched, and nothing here can make it fail.
+  on('tool.call', ($, e, next) => {
+    const flat = e as unknown as { tool?: unknown; tool_use_id?: string; agentId?: string }
+    if (!showsActivity() || flat.agentId !== undefined || typeof flat.tool !== 'string') return next(e)
+    const id = flat.tool_use_id ?? ''
+    activityBy = id
+    void setActivity($, moveOf(flat.tool)).catch(() => undefined)
+    const result = next(e)
+    const back = () => {
+      if (activityBy !== id) return
+      activityBy = undefined
+      void setActivity($, 'think').catch(() => undefined)
+    }
+    void Promise.resolve(result).then(back, back)
+
+    return result
+  }).catch(($, e, next) => next(e))
+
+  // Busy, waiting on the person, or idle: the status line follows it, and
+  // says "done!" for a moment when a turn ends.
+  on('session.state', async ($, e, next) => {
+    const result = await next(e)
+    try {
+      const was = stateNow
+      stateNow = e.status
+      waitingForNow = e.waitingFor
+      if (was !== 'busy' && e.status === 'busy') {
+        logoKind = Math.floor(Math.random() * LOGO_KINDS)
+        mascotMove = MASCOT_MOVES[Math.floor(Math.random() * MASCOT_MOVES.length)] ?? 'think'
+      }
+      if (was === 'busy' && e.status === 'idle') {
+        doneUntil = Date.now() + DONE_MS
+        if (settingsNow.status === true) $.clock.after(DONE_MS + 50, () => showStatus($))
+      }
+      if (e.status !== 'busy') moveNow = 'think'
+      showStatus($)
+      if (settingsNow.idleMascot === true && was !== e.status) {
+        if (e.status !== 'busy') idleSince = Date.now()
+        await redraw($)
+      }
+    } catch {
+      // The status line misses one change.
+    }
+
+    return result
+  }).catch(($, e, next) => next(e))
+
   // Claude reacts to the person's newest message. Answered here, so no
   // permission prompt: it only draws a badge.
   on('tool.call', { tool: REACT_TOOL_NAME }, async ($, e) => {
@@ -2048,10 +2349,34 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 
   // The "Replying to" row above the prompt, while a reply is being written.
+  // Typing wakes a sleeping idle mascot.
+  on('prompt.change', ($, e, next) => {
+    if (settingsNow.idleMascot === true && stateNow !== 'busy' && Date.now() - idleSince >= sleepAfterMs()) {
+      idleSince = Date.now()
+      void redraw($).catch(() => undefined)
+    }
+
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.surface !== 'terminal') return next(e)
     const quoted = await read($, replyTo)
-    if (quoted === null) return next(e)
+    if (quoted === null) {
+      // The idle mascot, while it is the person's turn.
+      if (settingsNow.idleMascot !== true || stateNow === 'busy' || (await prefsOf($)).isOff) return next(e)
+      const { Box: IdleBox, Client: IdleClient } = $.ui.resolve(e)
+
+      return (
+        <IdleBox flexDirection="row" width={IDLE_WIDTH}>
+          <IdleClient
+            key={`idle:${idleSince}`}
+            module="./typing.tsx"
+            props={{ dim: '', bright: '', fill: '', mascot: settingsNow.mascot ?? CLAUDE_ORANGE, idleSleepMs: sleepAfterMs() }}
+          />
+        </IdleBox>
+      )
+    }
     const { Box, Text, Button } = $.ui.resolve(e)
 
     return replyingRow(
@@ -2220,11 +2545,12 @@ export const register: Register = on => {
     }
 
     if (word === 'style') {
-      if (words.length === 2 && isChoice(second)) {
-        await setPref($, { shape: second })
+      const picked = words.length === 2 ? choiceOf(second) : undefined
+      if (picked !== undefined) {
+        await setPref($, { shape: picked })
         await redraw($)
 
-        return { text: `Style ${second}.`, isTextDisplayOnly: true }
+        return { text: `Style ${shapeName(picked)}.`, isTextDisplayOnly: true }
       }
 
       return { text: `Styles: ${CHOICES.join(', ')}.`, isTextDisplayOnly: true }
@@ -2240,7 +2566,7 @@ export const register: Register = on => {
     const prefs = await prefsOf($)
 
     return {
-      text: `Chat bubbles ${prefs.isOff ? 'off' : 'on'} in this chat. Detail ${prefs.detail ? 'on' : 'off'}. Style ${prefs.shape}. Tail ${prefs.tail ? 'on' : 'off'}.`,
+      text: `Chat bubbles ${prefs.isOff ? 'off' : 'on'} in this chat. Detail ${prefs.detail ? 'on' : 'off'}. Style ${shapeName(prefs.shape)}. Tail ${prefs.tail ? 'on' : 'off'}.`,
       isTextDisplayOnly: true,
     }
   }).catch(() => ({ text: 'Chat bubbles: that did not take. Try /bubbles again.', isTextDisplayOnly: true as const }))
@@ -2330,7 +2656,7 @@ export const register: Register = on => {
               ? roundBubble({ Box, Text }, {
                   side: 'received', width, fill: palette.received, who: 'elsewhere', id: e.requestId, tail: prefs.tail, text, children: body,
                 })
-              : bubble({ Box, Text }, { shape, side: 'received', width, fill: palette.received, who: 'elsewhere', children: body })}
+              : bubble({ Box, Text }, { shape, side: 'received', width, fill: palette.received, who: 'elsewhere', text, tail: prefs.tail, children: body })}
           </Box>
         )
       }
@@ -2344,7 +2670,7 @@ export const register: Register = on => {
         const shape = saved
         const width = Math.min(longestLine(text) + 2 * PAD_X, narrowCap(columns, SENT_SHARE))
         const indent = shape === 'round' ? (prefs.tail ? 1 : 0) + 2 : PAD_X
-        const body = <Text color={WHITE} backgroundColor={palette.sent}>{text}</Text>
+        const body = <Text color={sentInk()} backgroundColor={palette.sent} {...sentLook()}>{text}</Text>
 
         return (
           <Box flexDirection="column" width="100%" alignItems="flex-end" marginTop={1}>
@@ -2355,7 +2681,7 @@ export const register: Register = on => {
               ? roundBubble({ Box, Text }, {
                   side: 'sent', width, fill: palette.sent, who: 'plugin-user', id: e.requestId, tail: prefs.tail, text, children: body,
                 })
-              : bubble({ Box, Text }, { shape, side: 'sent', width, fill: palette.sent, who: 'plugin-user', children: body })}
+              : bubble({ Box, Text }, { shape, side: 'sent', width, fill: palette.sent, who: 'plugin-user', text, tail: prefs.tail, children: body })}
           </Box>
         )
       }
@@ -2392,9 +2718,9 @@ export const register: Register = on => {
     const isRound = shape === 'round'
     const bubbleShape = shape
     const roundShape = bubbleShape === 'round'
-    const hasTail = roundShape ? prefs.tail : bubbleEdges(bubbleShape, width, 'sent').tailAt === 'right'
+    const hasTail = roundShape ? prefs.tail : (bubbleShape === 'rounded' ? false : bubbleEdges(bubbleShape, width, 'sent').tailAt === 'right')
     const { Client, Button } = $.ui.resolve(e) // Delivered fades in from its own module
-    const body = <Text color={WHITE} backgroundColor={sent}>{words}</Text>
+    const body = <Text color={sentInk()} backgroundColor={sent} {...sentLook()}>{words}</Text>
     const held = canHold(bubbleShape, e.viewport, e.requestId, words)
     const around = held
       ? await aroundBubble($, { Box, Text, Button, Client }, {
@@ -2423,7 +2749,7 @@ export const register: Register = on => {
               tail: hasTail,
               text: words,
               isMarkdown: false,
-              color: WHITE,
+              color: sentInk(),
             })
           : roundShape
           ? roundBubble({ Box, Text }, {
@@ -2442,6 +2768,8 @@ export const register: Register = on => {
               width,
               fill: sent,
               who: 'user',
+              text: words,
+              tail: prefs.tail,
               children: body,
             })
     // Lined up with the bubble's right edge, not its tail. The plain
@@ -2641,7 +2969,7 @@ export const register: Register = on => {
               id: e.requestId,
               tail: prefs.tail,
               text,
-              children: <Markdown text={text} />,
+              children: <Markdown text={text} {...(settingsNow.claudeDim === true ? { dimColor: true } : {})} />,
             })
           : bubble({ Box, Text }, {
               shape,
@@ -2649,7 +2977,10 @@ export const register: Register = on => {
               width,
               fill: received,
               who: 'assistant',
-              children: <Markdown text={text} />,
+              text,
+              isMarkdown: true,
+              tail: prefs.tail,
+              children: <Markdown text={text} {...(settingsNow.claudeDim === true ? { dimColor: true } : {})} />,
             })}
       </Box>
     )
@@ -2670,6 +3001,7 @@ export const register: Register = on => {
     // One key per turn: the Spinner's word is sampled once per turn, so a
     // Client that faulted in one turn is tried afresh in the next.
     const typingKey = `typing:${String(e.props.word ?? '')}`
+    const move: MascotMove = mascotMove
 
     return (
       <Box flexDirection="column" marginTop={1}>
@@ -2683,9 +3015,11 @@ export const register: Register = on => {
           : bubble({ Box, Text }, {
               shape,
               side: 'received',
-              width: 5 + 2 * PAD_X,
+              width: (settingsNow.typing === 'mascot' ? MASCOT_WIDTH : 5) + 2 * PAD_X,
               fill: palette.received,
               who: 'typing',
+              isOneRow: settingsNow.typing !== 'mascot',
+              tail: prefs.tail,
               children: hasFaulted(typingKey) ? (
                 stillDots({ Box, Text }, {
                   dot: '•',
@@ -2697,7 +3031,7 @@ export const register: Register = on => {
                 <Client
                   key={typingKey}
                   module="./typing.tsx"
-                  props={{ dim: palette.dotDim, bright: palette.dotBright, fill: palette.received }}
+                  props={{ dim: palette.dotDim, bright: palette.dotBright, fill: palette.received, ...typingLook(move) }}
                 />
               ),
             })}

@@ -754,7 +754,7 @@ test('the bright dot moves on every 300 ms tick', async ($, on) => {
   const ui = await mountRowOf($)({ ...SPINNER, surface: 'terminal' })
 
   // The first dot: bright at step 0, dim once the bright dot has moved on.
-  const first = async () => (await ui.find({ type: 'Text', text: /•/, in: 'typing:Thinking' }))?.props.color
+  const first = async () => (await ui.find({ type: 'Text', text: /[.\u00B7\u02D9]/, in: 'typing:Thinking' }))?.props.color
   expect(await first()).toBe('#AEAEB2')
   await ui.advance(300)
   expect(await first()).toBe('#636366')
@@ -1792,9 +1792,9 @@ test('a dark theme gives the dark fills and dots', async ($, on) => {
 
   const typing = await mountRowOf($)({ ...SPINNER, surface: 'terminal' })
   expect(await fills(typing, 'typing')).toEqual({ body: '#262626', top: '#262626', bottom: '#262626' })
-  expect((await typing.find({ type: 'Text', text: /•/, in: 'typing:Thinking' }))?.props.color).toBe('#AEAEB2')
+  expect((await typing.find({ type: 'Text', text: /[.\u00B7\u02D9]/, in: 'typing:Thinking' }))?.props.color).toBe('#AEAEB2')
   await typing.advance(300)
-  expect((await typing.find({ type: 'Text', text: /•/, in: 'typing:Thinking' }))?.props.color).toBe('#636366')
+  expect((await typing.find({ type: 'Text', text: /[.\u00B7\u02D9]/, in: 'typing:Thinking' }))?.props.color).toBe('#636366')
   await typing.unmount()
 })
 
@@ -1812,9 +1812,9 @@ test('a light theme gives the light fills and dots', async ($, on) => {
   await prompt.unmount()
 
   const typing = await mountRowOf($)({ ...SPINNER, surface: 'terminal' })
-  expect((await typing.find({ type: 'Text', text: /•/, in: 'typing:Thinking' }))?.props.color).toBe('#8E8E93')
+  expect((await typing.find({ type: 'Text', text: /[.\u00B7\u02D9]/, in: 'typing:Thinking' }))?.props.color).toBe('#8E8E93')
   await typing.advance(300)
-  expect((await typing.find({ type: 'Text', text: /•/, in: 'typing:Thinking' }))?.props.color).toBe('#C7C7CC')
+  expect((await typing.find({ type: 'Text', text: /[.\u00B7\u02D9]/, in: 'typing:Thinking' }))?.props.color).toBe('#C7C7CC')
   await typing.unmount()
 })
 
